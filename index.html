@@ -566,7 +566,7 @@ function renderExport(){
   return `<h1 class="page-title">Aperçu & export</h1>
   <p class="page-desc">La feuille de balisage client récapitulative : tous les secteurs dans un seul tableau. Enregistrez-la en PDF, puis déposez-la dans le dossier Drive de l'inventaire.</p>
   ${g.alerts.length?`<div class="banner bad">⚠ ${g.alerts.length} alerte(s) non résolue(s) — voir les contrôles dans les onglets de saisie.</div>`:''}
-  <div class="banner">V1.2 TEST — données fictives uniquement.</div><div class="export-bar"><button class="btn accent" onclick="driveSend()">☁ Envoyer vers Google Drive</button><button class="btn ghost" onclick="driveConfigure()">Configurer Drive</button><span id="driveStatus" role="status"></span>
+  <div class="banner">V1.2.2 TEST — données fictives uniquement.</div><div class="export-bar"><button class="btn accent" onclick="driveSend()">☁ Envoyer vers Google Drive</button><button class="btn ghost" onclick="driveConfigure()">Configurer Drive</button><span id="driveStatus" role="status"></span>
     <button class="btn accent" onclick="window.print()">🖨 Imprimer / Enregistrer en PDF</button>
     <button class="btn ghost word-btn" onclick="exportWord()">⬇ Word (.doc)</button>
     <button class="btn ghost" onclick="exportCSV()">⬇ Tableur (.csv)</button>
@@ -669,9 +669,15 @@ const driveFolder='1Z34NaY0R_c0okVK8UVPh7oxsyKJwupMP';
 let driveBusy=false;
 function driveConfigure(){const k=prompt('Clé API Google Picker (restreinte à ce site) :',localStorage.getItem('rgis-test-picker-key')||'');if(k!==null)localStorage.setItem('rgis-test-picker-key',k.trim());}
 function driveStatus(t){const e=document.getElementById('driveStatus');if(e)e.textContent=t;}
-function driveLoad(url){return new Promise((resolve,reject)=>{const x=document.createElement('script');x.src=url;x.onload=resolve;x.onerror=()=>reject(new Error('Chargement impossible'));document.head.appendChild(x);});}
+function driveLoad(url){return new Promise((resolve,reject)=>{const x=document.createElement('script');let timer;const fail=()=>{clearTimeout(timer);x.remove();reject(new Error('Chargement impossible : '+url));};x.src=url;x.onload=()=>{clearTimeout(timer);resolve();};x.onerror=fail;timer=setTimeout(fail,15000);document.head.appendChild(x);});}
+async function driveLibrary(label,ready,urls){if(ready())return;for(const url of urls){try{await driveLoad(url);if(ready())return;}catch(e){}}throw new Error('Chargement impossible : '+label);}
 let driveReady;
-function driveInit(){return driveReady||(driveReady=Promise.all([driveLoad('https://accounts.google.com/gsi/client'),driveLoad('https://apis.google.com/js/api.js'),driveLoad('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),driveLoad('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js')]).then(()=>new Promise((res,rej)=>gapi.load('picker',{callback:res,onerror:rej}))).catch(e=>{driveReady=null;throw e;}));}
+function driveInit(){return driveReady||(driveReady=Promise.all([
+ driveLibrary('Connexion Google',()=>!!window.google?.accounts?.oauth2,['https://accounts.google.com/gsi/client']),
+ driveLibrary('Google API',()=>!!window.gapi?.load,['https://apis.google.com/js/api.js']),
+ driveLibrary('Capture PDF',()=>!!window.html2canvas,['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js','https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js']),
+ driveLibrary('Générateur PDF',()=>!!window.jspdf?.jsPDF,['https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js'])
+ ]).then(()=>window.google?.picker?undefined:new Promise((res,rej)=>gapi.load('picker',{callback:res,onerror:()=>rej(new Error('Chargement impossible : Google Picker')),timeout:15000,ontimeout:()=>rej(new Error('Délai dépassé : Google Picker'))}))).catch(e=>{driveReady=null;throw e;}));}
 async function driveBuildPdf(preview){
  const host=document.createElement('div');
  host.style.cssText='position:fixed;left:0;top:0;width:720px;z-index:2147483647;background:white;pointer-events:none;';
